@@ -288,6 +288,62 @@ if (command === '!profile') {
   await sendKickChatMessage(`${senderName} | Level ${player.level} | XP ${player.xp} | Coins ${player.fishing_coins}.`);
   return;
 }
+  // EQUIP ROD
+if (command === '!equiprod') {
+  const rodName = content.trim().split(/\s+/).slice(1).join(' ').toLowerCase();
+
+  const rod = ROD_TABLE.find(
+    r => r.name.toLowerCase() === rodName
+  );
+
+  if (!rod) {
+    await sendKickChatMessage(`${senderName}, use !equiprod followed by a rod name.`);
+    return;
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const result = await client.query(
+      'SELECT owned_rods FROM players WHERE kick_user_id=$1 FOR UPDATE',
+      [String(senderId)]
+    );
+
+    if (!result.rows[0]) {
+      await client.query('ROLLBACK');
+      await sendKickChatMessage(`${senderName}, type !join first.`);
+      return;
+    }
+
+    const ownedRods = result.rows[0].owned_rods || [];
+
+    if (!ownedRods.includes(rod.name)) {
+      await client.query('ROLLBACK');
+      await sendKickChatMessage(`${senderName}, you don't own the ${rod.name}.`);
+      return;
+    }
+
+    await client.query(
+      'UPDATE players SET equipped_rod=$1, last_seen=NOW() WHERE kick_user_id=$2',
+      [rod.name, String(senderId)]
+    );
+
+    await client.query('COMMIT');
+
+    await sendKickChatMessage(`${senderName}, you equipped the ${rod.name}!`);
+
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Rod equip failed:', e.message);
+    await sendKickChatMessage(`${senderName}, could not equip that rod.`);
+  } finally {
+    client.release();
+  }
+
+  return;
+}
   // BUY RODS
 if (command === '!buyrod') {
   const args = content.trim().split(/\s+/).slice(1);
