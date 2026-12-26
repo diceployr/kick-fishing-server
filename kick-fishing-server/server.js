@@ -242,6 +242,16 @@ async function handleKickChatCommand(payload) {
 
   if (command === '!join') {
     await touchPlayer(String(senderId), senderName);
+    await pool.query(
+  `UPDATE players
+   SET owned_rods = CASE
+     WHEN owned_rods @> '["Basic Rod"]'::jsonb THEN owned_rods
+     ELSE owned_rods || '["Basic Rod"]'::jsonb
+   END,
+   equipped_rod = COALESCE(equipped_rod, 'Basic Rod')
+   WHERE kick_user_id = $1`,
+  [String(senderId)]
+);
     const result = joinQueue(streamId, {
       kickUserId: String(senderId),
       displayName: senderName,
