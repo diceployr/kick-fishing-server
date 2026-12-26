@@ -1,3 +1,4 @@
+
 require('dotenv').config();
 const express = require('express');
 const http = require('http');
@@ -231,18 +232,26 @@ app.get('/api/kick/webhook-status', async (_req, res) => {
 async function subscribeToKickChat() {
   if (!KICK_AUTO_SUBSCRIBE || !pool || !KICK_CLIENT_ID || !KICK_CLIENT_SECRET) return;
   try {
+    const connectionResult = await pool.query('SELECT kick_user_id FROM kick_connections WHERE id=1');
+    const connection = connectionResult.rows[0];
+    if (!connection) throw new Error('Kick channel is not connected; authorize at /auth/kick first');
+    const broadcasterUserId = Number(connection.kick_user_id);
+    if (!Number.isSafeInteger(broadcasterUserId) || broadcasterUserId <= 0) throw new Error('Stored Kick broadcaster user ID is invalid');
+
     const token = await getFreshKickToken();
-    const existingResponse = await fetch('https://api.kick.com/public/v1/events/subscriptions', { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+    const subscriptionsUrl = new URL('https://api.kick.com/public/v1/events/subscriptions');
+    subscriptionsUrl.searchParams.set('broadcaster_user_id', String(broadcasterUserId));
+    const existingResponse = await fetch(subscriptionsUrl, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
     const existingData = await existingResponse.json();
-    if (!existingResponse.ok) throw new Error(`Could not list existing subscriptions (${existingResponse.status})`);
+    if (!existingResponse.ok) throw new Error(`Could not list existing subscriptions (${existingResponse.status}): ${JSON.stringify(existingData).slice(0,300)}`);
     const existing = Array.isArray(existingData.data) ? existingData.data : [];
     if (existing.some(item => (item.event || item.name) === 'chat.message.sent' && Number(item.version) === 1)) {
-      console.log('Kick chat webhook subscription already exists');
+      console.log('Kick chat webhook subscription already exists for broadcaster', broadcasterUserId);
       return;
     }
     const response = await fetch('https://api.kick.com/public/v1/events/subscriptions', {
       method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
-      body: JSON.stringify({ method: 'webhook', events: [{ name: 'chat.message.sent', version: 1 }] })
+      body: JSON.stringify({ broadcaster_user_id: broadcasterUserId, method: 'webhook', events: [{ name: 'chat.message.sent', version: 1 }] })
     });
     const data = await response.json();
     if (!response.ok) throw new Error(`Kick subscription failed (${response.status}): ${data.message || JSON.stringify(data).slice(0,300)}`);
