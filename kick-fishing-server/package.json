@@ -1,8 +1,8 @@
 {
   "name": "kick-fishing-server",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "Starter multiplayer backend for a two-streamer Kick fishing game",
+  "description": "Development backend foundation for a two-streamer shared fishing game",
   "main": "server.js",
   "scripts": {"start": "node server.js", "dev": "node --watch server.js"},
   "engines": {"node": ">=20"},
