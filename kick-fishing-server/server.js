@@ -304,6 +304,24 @@ if (command === '!rods') {
       `${rod.name}: ${rod.price.toLocaleString()} Fishing Coins`
     );
   }
+  if (command === '!boats') {
+  const coinBoats = BOAT_TABLE.filter(boat => boat.currency === 'coins');
+  const pointBoats = BOAT_TABLE.filter(boat => boat.currency === 'channel_points');
+
+  await sendKickChatMessage(
+    `Fishing Coin Boats: ${coinBoats.slice(0, 5).map(b => `${b.name} (${b.price})`).join(', ')}`
+  );
+
+  await sendKickChatMessage(
+    `More Fishing Coin Boats: ${coinBoats.slice(5).map(b => `${b.name} (${b.price})`).join(', ')}`
+  );
+
+  await sendKickChatMessage(
+    `Channel Points Boats: ${pointBoats.map(b => `${b.name} (${b.price} CP)`).join(', ')}`
+  );
+
+  return;
+}
   return;
 }
 if (command === '!myrods') {
