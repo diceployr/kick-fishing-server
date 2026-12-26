@@ -233,7 +233,12 @@ async function handleKickChatCommand(payload) {
     }
     return;
   }
-
+if (command === '!fishshop') {
+  await sendKickChatMessage(
+    'Fishing Shop: Rods, Boats, and Bait! More items coming soon.'
+  );
+  return;
+}
   if (command === '!profile') {
     const player = await getPlayer(String(senderId));
 
