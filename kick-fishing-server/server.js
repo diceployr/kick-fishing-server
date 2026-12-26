@@ -234,7 +234,46 @@ async function handleKickChatCommand(payload) {
     await sendKickChatMessage(`${senderName} | Level ${player.level} | XP ${player.xp} | Coins ${player.fishing_coins}.`);
     return;
   }
+  if (['!fish', '!inventory', '!wallet', '!collection'].includes(command)) {
+    const player = await getPlayer(String(senderId));
 
+    if (!player) {
+      await sendKickChatMessage(`${senderName}, type !join first to create your fishing profile.`);
+      return;
+    }
+
+    if (command === '!wallet') {
+      await sendKickChatMessage(`${senderName}, you have ${player.fishing_coins} coins.`);
+      return;
+    }
+
+    const fishInventory = player.inventory || {};
+    const fishCollection = player.collection || {};
+
+    if (command === '!fish' || command === '!inventory') {
+      const caughtFish = Object.entries(fishInventory)
+        .filter(([name, amount]) => Number(amount) > 0)
+        .map(([name, amount]) => `${name}: ${amount}`);
+
+      const fishText = caughtFish.length ? caughtFish.join(', ') : 'No fish caught yet';
+
+      if (command === '!fish') {
+        await sendKickChatMessage(`${senderName}'s fish: ${fishText}.`);
+      } else {
+        await sendKickChatMessage(`${senderName}'s inventory: ${fishText}. Rod: ${player.equipped_rod || 'None'}. Boat: ${player.equipped_boat || 'None'}.`);
+      }
+      return;
+    }
+
+    if (command === '!collection') {
+      const collectedFish = Object.entries(fishCollection)
+        .filter(([name, amount]) => Number(amount) > 0)
+        .map(([name, amount]) => `${name}: ${amount}`);
+
+      await sendKickChatMessage(`${senderName}'s collection: ${collectedFish.length ? collectedFish.join(', ') : 'Empty'}.`);
+      return;
+    }
+  }
   if (['!cast', '!hook', '!reel'].includes(command)) {
     const session = sessions.get(streamId);
     const activePlayer = session?.active.get(String(senderId));
