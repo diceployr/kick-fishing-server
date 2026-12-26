@@ -22,12 +22,24 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: process.env.OVERLAY_ORIGIN || '*', methods: ['GET', 'POST'] } });
 const sessions = new Map(STREAMS.map(id => [id, { active: new Map(), queue: [] }]));
 const oauthStates = new Map();
+const fishingStates = new Map();
+const castCooldowns = new Map();
+const FISH_TABLE = [
+  { name: 'Bluegill', coins: 8, xp: 5, weight: 30 },
+  { name: 'Perch', coins: 12, xp: 7, weight: 24 },
+  { name: 'Bass', coins: 18, xp: 10, weight: 18 },
+  { name: 'Catfish', coins: 25, xp: 13, weight: 12 },
+  { name: 'Trout', coins: 32, xp: 16, weight: 8 },
+  { name: 'Walleye', coins: 45, xp: 20, weight: 5 },
+  { name: 'Pike', coins: 60, xp: 25, weight: 2 },
+  { name: 'Golden Koi', coins: 100, xp: 35, weight: 1 }
+];
 
 app.use(cors());
 // Preserve the exact request bytes for Kick's RSA webhook signature verification.
 app.use('/webhooks/kick', express.raw({ type: 'application/json', limit: '1mb' }));
 app.use(express.json({ limit: '32kb' }));
-app.get('/', (_req, res) => res.json({ name: 'Kick Fishing Game Server', status: 'running', streams: STREAMS.length, maxPlayersPerStream: MAX_ACTIVE, kickOAuthConfigured: Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET), note: 'Player persistence, Kick OAuth, signed webhook receiver, chat commands !join and !profile, and Kick chat replies are enabled.' }));
+app.get('/', (_req, res) => res.json({ name: 'Kick Fishing Game Server', status: 'running', streams: STREAMS.length, maxPlayersPerStream: MAX_ACTIVE, kickOAuthConfigured: Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET), note: 'Player persistence, Kick OAuth, signed webhook receiver, chat commands !join, !profile, !cast, !hook, and !reel, with persistent catch rewards and Kick chat replies are enabled.' }));
 app.get('/health', async (_req, res) => {
   let database = 'not configured';
   if (pool) { try { await pool.query('SELECT 1'); database = 'connected'; } catch { database = 'error'; } }
@@ -220,6 +232,86 @@ async function handleKickChatCommand(payload) {
       return;
     }
     await sendKickChatMessage(`${senderName} | Level ${player.level} | XP ${player.xp} | Coins ${player.fishing_coins}.`);
+    return;
+  }
+
+  if (['!cast', '!hook', '!reel'].includes(command)) {
+    const session = sessions.get(streamId);
+    const activePlayer = session?.active.get(String(senderId));
+    if (!activePlayer) {
+      await sendKickChatMessage(`${senderName}, join the lake first with !join.`);
+      return;
+    }
+    activePlayer.lastActivity = Date.now();
+    const stateKey = `${streamId}:${senderId}`;
+
+    if (command === '!cast') {
+      const existingState = fishingStates.get(stateKey);
+      if (existingState) {
+        await sendKickChatMessage(`${senderName}, your line is already in the water. Wait for a bite or finish your current catch.`);
+        return;
+      }
+      const lastCast = castCooldowns.get(stateKey) || 0;
+      const remaining = 5000 - (Date.now() - lastCast);
+      if (remaining > 0) {
+        await sendKickChatMessage(`${senderName}, wait ${Math.ceil(remaining / 1000)} more second(s) before casting again.`);
+        return;
+      }
+      castCooldowns.set(stateKey, Date.now());
+      const state = { phase: 'waiting', displayName: senderName, createdAt: Date.now(), biteTimer: null, expireTimer: null };
+      fishingStates.set(stateKey, state);
+      await sendKickChatMessage(`${senderName} cast their line! Watch for a bite...`);
+      const biteDelay = 5000 + Math.floor(Math.random() * 7000);
+      state.biteTimer = setTimeout(async () => {
+        if (fishingStates.get(stateKey) !== state) return;
+        state.phase = 'biting';
+        try { await sendKickChatMessage(`${senderName}, YOU GOT A BITE! Type !hook now!`); }
+        catch (e) { console.error('Could not announce fish bite:', e.message); }
+        state.expireTimer = setTimeout(async () => {
+          if (fishingStates.get(stateKey) !== state) return;
+          fishingStates.delete(stateKey);
+          try { await sendKickChatMessage(`${senderName}, the fish got away! Type !cast to try again.`); }
+          catch (e) { console.error('Could not announce escaped fish:', e.message); }
+        }, 8000);
+      }, biteDelay);
+      return;
+    }
+
+    const state = fishingStates.get(stateKey);
+    if (command === '!hook') {
+      if (!state || state.phase !== 'biting') {
+        await sendKickChatMessage(`${senderName}, there isn't a bite right now. Type !cast to fish.`);
+        return;
+      }
+      clearTimeout(state.expireTimer);
+      state.phase = 'hooked';
+      await sendKickChatMessage(`${senderName}, fish hooked! Type !reel to bring it in!`);
+      return;
+    }
+
+    if (!state || state.phase !== 'hooked') {
+      await sendKickChatMessage(`${senderName}, you need to hook a fish first. Type !cast and wait for a bite.`);
+      return;
+    }
+    clearTimeout(state.biteTimer);
+    clearTimeout(state.expireTimer);
+    fishingStates.delete(stateKey);
+    const totalWeight = FISH_TABLE.reduce((sum, fish) => sum + fish.weight, 0);
+    let roll = Math.random() * totalWeight;
+    let caught = FISH_TABLE[0];
+    for (const fish of FISH_TABLE) { roll -= fish.weight; if (roll <= 0) { caught = fish; break; } }
+    const reward = await pool.query(`UPDATE players SET
+      fishing_coins = fishing_coins + $2,
+      xp = xp + $3,
+      level = GREATEST(level, FLOOR(SQRT((xp + $3)::numeric / 100))::int + 1),
+      inventory = jsonb_set(inventory, ARRAY[$1], to_jsonb(COALESCE((inventory->>$1)::int, 0) + 1), true),
+      collection = jsonb_set(collection, ARRAY[$1], to_jsonb(COALESCE((collection->>$1)::int, 0) + 1), true),
+      last_seen = NOW()
+      WHERE kick_user_id = $4 RETURNING fishing_coins, xp, level`,
+      [caught.name, caught.coins, caught.xp, String(senderId)]);
+    const updated = reward.rows[0];
+    await sendKickChatMessage(`${senderName} caught a ${caught.name}! +${caught.coins} coins, +${caught.xp} XP. Total coins: ${updated.fishing_coins}.`);
+    return;
   }
 }
 
