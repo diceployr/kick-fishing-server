@@ -256,6 +256,9 @@ async function handleKickChatCommand(payload) {
     return;
   }
 if (command === '!fishshop') {
+  await sendKickChatMessage('Fishing Rod Shop: 20 rods available. Use !rods to view them.');
+  return;
+}
   const rodList = ROD_TABLE.map((rod, index) =>
     `${index + 1}. ${rod.name} - ${rod.price.toLocaleString()} Fishing Coins`
   );
