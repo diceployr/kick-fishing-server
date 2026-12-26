@@ -1,6 +1,8 @@
 require('dotenv').config();
 const express = require('express');
 const http = require('http');
+const fs = require('fs');
+const path = require('path');
 const cors = require('cors');
 const { Pool } = require('pg');
 const { Server } = require('socket.io');
@@ -10,7 +12,16 @@ const DATABASE_URL = process.env.DATABASE_URL;
 const STREAMS = (process.env.STREAM_IDS || 'stream-one,stream-two').split(',').map(s => s.trim()).filter(Boolean).slice(0, 2);
 const MAX_ACTIVE = 15;
 const AFK_MS = 3 * 60 * 1000;
-const pool = DATABASE_URL ? new Pool({ connectionString: DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: false } : undefined }) : null;
+const pool = DATABASE_URL ? new Pool({ connectionString: DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: false } : undefined, max: 5, idleTimeoutMillis: 30000, connectionTimeoutMillis: 10000 }) : null;
+let databaseReady = false;
+let databaseInitError = null;
+async function initializeDatabase() {
+  if (!pool) return;
+  const schema = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+  await pool.query(schema);
+  databaseReady = true;
+  console.log('PostgreSQL schema initialized');
+}
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: process.env.OVERLAY_ORIGIN || '*', methods: ['GET', 'POST'] } });
@@ -21,8 +32,8 @@ app.use(express.json({ limit: '32kb' }));
 app.get('/', (_req, res) => res.json({ name: 'Kick Fishing Game Server', status: 'running', streams: STREAMS.length, maxPlayersPerStream: MAX_ACTIVE, note: 'Starter backend; Kick authentication and gameplay integration are not configured yet.' }));
 app.get('/health', async (_req, res) => {
   let database = 'not configured';
-  if (pool) { try { await pool.query('SELECT 1'); database = 'connected'; } catch { database = 'error'; } }
-  res.json({ ok: true, database, uptimeSeconds: Math.floor(process.uptime()) });
+  if (pool) { try { await pool.query('SELECT 1'); database = databaseReady ? 'connected' : 'connected_schema_pending'; } catch { database = 'error'; } }
+  res.status(database === 'error' ? 503 : 200).json({ ok: database !== 'error', database, schemaReady: databaseReady, uptimeSeconds: Math.floor(process.uptime()), ...(databaseInitError ? { databaseInitError } : {}) });
 });
 app.get('/api/streams', (_req, res) => res.json(STREAMS.map(id => { const s = sessions.get(id); return { streamId: id, active: s.active.size, queued: s.queue.length, capacity: MAX_ACTIVE }; })));
 
@@ -92,4 +103,11 @@ setInterval(() => {
   }
 }, 5000).unref();
 
-server.listen(PORT, () => console.log(`Fishing server listening on ${PORT}; streams=${STREAMS.join(',')}`));
+async function start() {
+  if (pool) {
+    try { await initializeDatabase(); }
+    catch (error) { databaseInitError = error.message; console.error('Database schema initialization failed:', error); }
+  }
+  server.listen(PORT, () => console.log(`Fishing server listening on ${PORT}; streams=${STREAMS.join(',')}`));
+}
+start();
