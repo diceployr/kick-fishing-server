@@ -666,17 +666,36 @@ if (command === '!buyrod') {
     clearTimeout(state.expireTimer);
     fishingStates.delete(stateKey);
 
-    const totalWeight = FISH_TABLE.reduce((sum, fish) => sum + fish.weight, 0);
-    let roll = Math.random() * totalWeight;
-    let caught = FISH_TABLE[0];
+    const rodResult = await pool.query(
+  'SELECT equipped_rod FROM players WHERE kick_user_id=$1',
+  [String(senderId)]
+);
 
-    for (const fish of FISH_TABLE) {
-      roll -= fish.weight;
-      if (roll <= 0) {
-        caught = fish;
-        break;
-      }
-    }
+const equippedRod = ROD_TABLE.find(
+  rod => rod.name === rodResult.rows[0]?.equipped_rod
+);
+
+const rodBonus = equippedRod ? equippedRod.bonus : 0;
+
+const adjustedFish = FISH_TABLE.map((fish, index) => ({
+  ...fish,
+  adjustedWeight: fish.weight * (1 + rodBonus * index * 0.015)
+}));
+
+const totalWeight = adjustedFish.reduce(
+  (sum, fish) => sum + fish.adjustedWeight, 0
+);
+
+let roll = Math.random() * totalWeight;
+let caught = adjustedFish[0];
+
+for (const fish of adjustedFish) {
+  roll -= fish.adjustedWeight;
+  if (roll <= 0) {
+    caught = fish;
+    break;
+  }
+}
 
     const reward = await pool.query(
       `UPDATE players SET
