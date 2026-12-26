@@ -563,6 +563,32 @@ if (command === '!buyboat') {
 
   return;
 }
+  // MY BOATS
+if (command === '!myboats') {
+  const result = await pool.query(
+    'SELECT owned_boats, equipped_boat FROM players WHERE kick_user_id=$1',
+    [String(senderId)]
+  );
+
+  if (!result.rows[0]) {
+    await sendKickChatMessage(`${senderName}, type !join first.`);
+    return;
+  }
+
+  const player = result.rows[0];
+  const boats = player.owned_boats || [];
+
+  if (boats.length === 0) {
+    await sendKickChatMessage(`${senderName}, you don't own any boats yet. Type !boats to see the boats available.`);
+    return;
+  }
+
+  await sendKickChatMessage(
+    `${senderName}'s boats: ${boats.map(b => b === player.equipped_boat ? `${b} (EQUIPPED)` : b).join(', ')}`
+  );
+
+  return;
+}
   // SELL FISH
   if (command === '!sell' || command === '!sellall') {
     const client = await pool.connect();
