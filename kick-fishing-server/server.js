@@ -46,6 +46,26 @@ const ROD_TABLE = [
   { name: 'Mythical Rod', price: 1581800, bonus: 18 },
   { name: 'Godly Rod', price: 1923800, bonus: 20 }
 ];
+const BOAT_TABLE = [
+  // 10 Fishing Coin boats
+  { name: 'Wooden Raft', price: 5000, currency: 'coins', bonus: 1 },
+  { name: 'Fishing Canoe', price: 12000, currency: 'coins', bonus: 2 },
+  { name: 'Small Jon Boat', price: 25000, currency: 'coins', bonus: 3 },
+  { name: 'Aluminum Boat', price: 45000, currency: 'coins', bonus: 4 },
+  { name: 'Bass Boat', price: 80000, currency: 'coins', bonus: 5 },
+  { name: 'Fishing Skiff', price: 140000, currency: 'coins', bonus: 6 },
+  { name: 'Deepwater Cruiser', price: 230000, currency: 'coins', bonus: 7 },
+  { name: 'Tournament Vessel', price: 360000, currency: 'coins', bonus: 8 },
+  { name: 'Luxury Fishing Yacht', price: 550000, currency: 'coins', bonus: 9 },
+  { name: 'Legendary Fishing Yacht', price: 800000, currency: 'coins', bonus: 10 },
+
+  // 5 Kick Channel Points boats
+  { name: 'Golden Speedboat', price: 5000, currency: 'channel_points', bonus: 6 },
+  { name: 'Phantom Cruiser', price: 10000, currency: 'channel_points', bonus: 7 },
+  { name: 'Dragon Vessel', price: 15000, currency: 'channel_points', bonus: 8 },
+  { name: 'Leviathan Yacht', price: 20000, currency: 'channel_points', bonus: 9 },
+  { name: 'Godly Battleship', price: 25000, currency: 'channel_points', bonus: 10 }
+];
 const FISH_TABLE = [
   { name: 'Bluegill', coins: 8, xp: 5, weight: 30 },
   { name: 'Perch', coins: 12, xp: 7, weight: 24 },
