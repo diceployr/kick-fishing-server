@@ -261,6 +261,23 @@ if (command === '!fishshop') {
   );
   return;
 }
+  if (command === '!fishshop') {
+  await sendKickChatMessage(
+    'Fishing Rod Shop: 20 rods available. Use !rods to view them.'
+  );
+  return;
+}
+
+if (command === '!rods') {
+  for (const rod of ROD_TABLE) {
+    await sendKickChatMessage(
+      `${rod.name}: ${rod.price.toLocaleString()} Fishing Coins`
+    );
+  }
+  return;
+}
+
+if (command === '!profile') {
   if (command === '!profile') {
     const player = await getPlayer(String(senderId));
 
