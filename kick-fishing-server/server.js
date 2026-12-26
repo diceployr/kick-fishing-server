@@ -286,7 +286,26 @@ if (command === '!rods') {
   }
   return;
 }
+if (command === '!myrods') {
+  const player = await getPlayer(String(senderId));
 
+  if (!player) {
+    await sendKickChatMessage(`${senderName}, type !join first.`);
+    return;
+  }
+
+  const ownedRods = player.owned_rods || [];
+
+  const rodList = ownedRods.map(name =>
+    name === player.equipped_rod ? `${name} (EQUIPPED)` : name
+  );
+
+  await sendKickChatMessage(
+    `${senderName}'s rods: ${rodList.length ? rodList.join(', ') : 'None'}.`
+  );
+
+  return;
+}
 if (command === '!profile') {
   const player = await getPlayer(String(senderId));
 
