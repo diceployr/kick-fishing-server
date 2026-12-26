@@ -488,6 +488,81 @@ if (command === '!buyrod') {
 
   return;
 }
+  // BUY BOATS
+if (command === '!buyboat') {
+  const boatName = content.trim().split(/\s+/).slice(1).join(' ').toLowerCase();
+
+  const boat = BOAT_TABLE.find(
+    b => b.name.toLowerCase() === boatName && b.currency === 'coins'
+  );
+
+  if (!boat) {
+    await sendKickChatMessage(
+      `${senderName}, use !buyboat followed by a Fishing Coin boat name. Type !boats to see them.`
+    );
+    return;
+  }
+
+  const client = await pool.connect();
+
+  try {
+    await client.query('BEGIN');
+
+    const result = await client.query(
+      'SELECT fishing_coins, owned_boats FROM players WHERE kick_user_id=$1 FOR UPDATE',
+      [String(senderId)]
+    );
+
+    if (!result.rows[0]) {
+      await client.query('ROLLBACK');
+      await sendKickChatMessage(`${senderName}, type !join first.`);
+      return;
+    }
+
+    const player = result.rows[0];
+    const ownedBoats = player.owned_boats || [];
+
+    if (ownedBoats.includes(boat.name)) {
+      await client.query('ROLLBACK');
+      await sendKickChatMessage(`${senderName}, you already own the ${boat.name}.`);
+      return;
+    }
+
+    if (Number(player.fishing_coins) < boat.price) {
+      await client.query('ROLLBACK');
+      await sendKickChatMessage(
+        `${senderName}, you need ${boat.price.toLocaleString()} coins to buy the ${boat.name}.`
+      );
+      return;
+    }
+
+    ownedBoats.push(boat.name);
+
+    await client.query(
+      `UPDATE players
+       SET fishing_coins = fishing_coins - $1,
+           owned_boats = $2::jsonb,
+           last_seen = NOW()
+       WHERE kick_user_id = $3`,
+      [boat.price, JSON.stringify(ownedBoats), String(senderId)]
+    );
+
+    await client.query('COMMIT');
+
+    await sendKickChatMessage(
+      `${senderName}, purchased the ${boat.name} for ${boat.price.toLocaleString()} coins!`
+    );
+
+  } catch (e) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Boat purchase failed:', e.message);
+    await sendKickChatMessage(`${senderName}, boat purchase failed. Try again.`);
+  } finally {
+    client.release();
+  }
+
+  return;
+}
   // SELL FISH
   if (command === '!sell' || command === '!sellall') {
     const client = await pool.connect();
