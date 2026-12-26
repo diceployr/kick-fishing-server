@@ -256,20 +256,8 @@ async function handleKickChatCommand(payload) {
     return;
   }
 if (command === '!fishshop') {
-  await sendKickChatMessage('Fishing Rod Shop: 20 rods available. Use !rods to view them.');
-  return;
-}
-  const rodList = ROD_TABLE.map((rod, index) =>
-    `${index + 1}. ${rod.name} - ${rod.price.toLocaleString()} Fishing Coins`
-  );
-
   await sendKickChatMessage(
-    `Fishing Rod Shop: ${rodList.join(' | ')}`
-  );
-  return;
-}
-  await sendKickChatMessage(
-    'Fishing Rod Shop: Basic Rod - 5000 points | Fiberglass Rod - 7500 points | Carbon Rod - 10000 points. More rods coming soon.'
+    'Fishing Rod Shop: 20 rods available. Use !rods to view them.'
   );
   return;
 }
