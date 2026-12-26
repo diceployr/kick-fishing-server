@@ -278,18 +278,16 @@ if (command === '!rods') {
 }
 
 if (command === '!profile') {
-  if (command === '!profile') {
-    const player = await getPlayer(String(senderId));
+  const player = await getPlayer(String(senderId));
 
-    if (!player) {
-      await sendKickChatMessage(`${senderName}, you don't have a fishing profile yet. Type !join to get started.`);
-      return;
-    }
-
-    await sendKickChatMessage(`${senderName} | Level ${player.level} | XP ${player.xp} | Coins ${player.fishing_coins}.`);
+  if (!player) {
+    await sendKickChatMessage(`${senderName}, you don't have a fishing profile yet. Type !join to get started.`);
     return;
   }
 
+  await sendKickChatMessage(`${senderName} | Level ${player.level} | XP ${player.xp} | Coins ${player.fishing_coins}.`);
+  return;
+}
   // SELL FISH
   if (command === '!sell' || command === '!sellall') {
     const client = await pool.connect();
