@@ -24,6 +24,28 @@ const sessions = new Map(STREAMS.map(id => [id, { active: new Map(), queue: [] }
 const oauthStates = new Map();
 const fishingStates = new Map();
 const castCooldowns = new Map();
+const ROD_TABLE = [
+  { name: 'Basic Rod', price: 2600, bonus: 0 },
+  { name: 'Wooden Rod', price: 5100, bonus: 1 },
+  { name: 'Fiberglass Rod', price: 10300, bonus: 2 },
+  { name: 'Bamboo Rod', price: 18800, bonus: 3 },
+  { name: 'Steel Rod', price: 29900, bonus: 4 },
+  { name: 'Carbon Rod', price: 42800, bonus: 5 },
+  { name: 'Pro Angler Rod', price: 64100, bonus: 6 },
+  { name: 'Graphite Rod', price: 94100, bonus: 7 },
+  { name: 'Tournament Rod', price: 136800, bonus: 8 },
+  { name: 'Titanium Rod', price: 192400, bonus: 9 },
+  { name: 'Deepwater Rod', price: 256500, bonus: 10 },
+  { name: 'Shadow Rod', price: 342000, bonus: 11 },
+  { name: 'Storm Rod', price: 444600, bonus: 12 },
+  { name: 'Phantom Rod', price: 555800, bonus: 13 },
+  { name: 'Legend Rod', price: 705400, bonus: 14 },
+  { name: 'Dragon Rod', price: 855000, bonus: 15 },
+  { name: 'Titan Rod', price: 1068800, bonus: 16 },
+  { name: 'Leviathan Rod', price: 1282500, bonus: 17 },
+  { name: 'Mythical Rod', price: 1581800, bonus: 18 },
+  { name: 'Godly Rod', price: 1923800, bonus: 20 }
+];
 const FISH_TABLE = [
   { name: 'Bluegill', coins: 8, xp: 5, weight: 30 },
   { name: 'Perch', coins: 12, xp: 7, weight: 24 },
