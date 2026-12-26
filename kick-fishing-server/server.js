@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 const express = require('express');
 const http = require('http');
@@ -13,6 +12,7 @@ const STREAMS = (process.env.STREAM_IDS || 'diceployr').split(',').map(s => s.tr
 const MAX_ACTIVE = 15;
 const AFK_MS = 3 * 60 * 1000;
 const DEV_ENABLED = process.env.ENABLE_DEV_ENDPOINTS === 'true';
+const KICK_AUTO_SUBSCRIBE = process.env.KICK_AUTO_SUBSCRIBE === 'true';
 const KICK_CLIENT_ID = process.env.KICK_CLIENT_ID;
 const KICK_CLIENT_SECRET = process.env.KICK_CLIENT_SECRET;
 const KICK_REDIRECT_URI = process.env.KICK_REDIRECT_URI || 'https://kick-fishing-server-production.up.railway.app/auth/kick/callback';
@@ -24,8 +24,10 @@ const sessions = new Map(STREAMS.map(id => [id, { active: new Map(), queue: [] }
 const oauthStates = new Map();
 
 app.use(cors());
+// Preserve the exact request bytes for Kick's RSA webhook signature verification.
+app.use('/webhooks/kick', express.raw({ type: 'application/json', limit: '1mb' }));
 app.use(express.json({ limit: '32kb' }));
-app.get('/', (_req, res) => res.json({ name: 'Kick Fishing Game Server', status: 'running', streams: STREAMS.length, maxPlayersPerStream: MAX_ACTIVE, kickOAuthConfigured: Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET), note: 'Player persistence and Kick OAuth foundation. Webhook chat commands are not enabled until webhook setup is completed.' }));
+app.get('/', (_req, res) => res.json({ name: 'Kick Fishing Game Server', status: 'running', streams: STREAMS.length, maxPlayersPerStream: MAX_ACTIVE, kickOAuthConfigured: Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET), note: 'Player persistence, Kick OAuth, signed webhook receiver, and chat-event storage are enabled. Chat commands are the next game feature.' }));
 app.get('/health', async (_req, res) => {
   let database = 'not configured';
   if (pool) { try { await pool.query('SELECT 1'); database = 'connected'; } catch { database = 'error'; } }
@@ -45,6 +47,16 @@ async function ensureKickTables() {
     scopes TEXT NOT NULL DEFAULT '',
     connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+  await pool.query(`CREATE TABLE IF NOT EXISTS kick_webhook_events (
+    message_id TEXT PRIMARY KEY,
+    event_type TEXT NOT NULL,
+    broadcaster_user_id TEXT,
+    sender_user_id TEXT,
+    sender_username TEXT,
+    message_content TEXT,
+    payload JSONB NOT NULL,
+    received_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )`);
 }
 async function touchPlayer(kickId, displayName) {
@@ -139,6 +151,105 @@ app.get('/api/kick/status', async (_req, res) => {
     res.json({ connected: true, username: c.kick_username, userId: c.kick_user_id, expiresAt: c.expires_at, scopes: c.scopes, connectedAt: c.connected_at });
   } catch (e) { res.status(500).json({ connected: false, error: 'Could not read Kick connection status' }); }
 });
+// Fetch and cache Kick's current public key. Kick can rotate this key, so never hardcode it.
+let kickPublicKeyCache = { key: null, fetchedAt: 0 };
+async function getKickPublicKey() {
+  if (kickPublicKeyCache.key && Date.now() - kickPublicKeyCache.fetchedAt < 60 * 60 * 1000) return kickPublicKeyCache.key;
+  const response = await fetch('https://api.kick.com/public/v1/public-key');
+  const text = await response.text();
+  if (!response.ok) throw new Error(`Kick public key request failed (${response.status})`);
+  let key = text.trim();
+  try { const parsed = JSON.parse(key); key = parsed.data?.public_key || parsed.public_key || parsed.data || key; } catch {}
+  if (typeof key !== 'string' || !key.includes('BEGIN PUBLIC KEY')) throw new Error('Kick public key response was not a PEM public key');
+  kickPublicKeyCache = { key, fetchedAt: Date.now() };
+  return key;
+}
+
+function verifyKickWebhook(req, rawBody) {
+  const messageId = req.get('Kick-Event-Message-Id');
+  const timestamp = req.get('Kick-Event-Message-Timestamp');
+  const signature = req.get('Kick-Event-Signature');
+  if (!messageId || !timestamp || !signature) return false;
+  const sentAt = Date.parse(timestamp);
+  if (!Number.isFinite(sentAt) || Math.abs(Date.now() - sentAt) > 10 * 60 * 1000) return false;
+  const signed = Buffer.concat([Buffer.from(`${messageId}.${timestamp}.`), rawBody]);
+  try { return crypto.verify('RSA-SHA256', signed, kickPublicKeyCache.key, Buffer.from(signature, 'base64')); }
+  catch { return false; }
+}
+
+async function getFreshKickToken() {
+  const found = await pool.query('SELECT * FROM kick_connections WHERE id=1');
+  const connection = found.rows[0];
+  if (!connection) throw new Error('Kick channel has not been connected yet');
+  if (new Date(connection.expires_at).getTime() > Date.now() + 60_000) return connection.access_token;
+  const response = await fetch('https://id.kick.com/oauth/token', {
+    method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'refresh_token', client_id: KICK_CLIENT_ID, client_secret: KICK_CLIENT_SECRET, refresh_token: connection.refresh_token })
+  });
+  const data = await response.json();
+  if (!response.ok || !data.access_token) throw new Error(`Kick token refresh failed (${response.status}): ${data.error_description || data.error || 'unknown response'}`);
+  await pool.query(`UPDATE kick_connections SET access_token=$1, refresh_token=$2, expires_at=NOW() + ($3::text || ' seconds')::interval, scopes=$4, updated_at=NOW() WHERE id=1`,
+    [data.access_token, data.refresh_token || connection.refresh_token, String(Number(data.expires_in || 3600)), String(data.scope || connection.scopes || '')]);
+  return data.access_token;
+}
+
+app.post('/webhooks/kick', async (req, res) => {
+  const rawBody = req.body;
+  if (!Buffer.isBuffer(rawBody)) return res.status(400).send('Expected raw JSON body');
+  try {
+    await getKickPublicKey();
+    if (!verifyKickWebhook(req, rawBody)) return res.status(401).send('Invalid Kick webhook signature');
+    const payload = JSON.parse(rawBody.toString('utf8'));
+    const eventType = req.get('Kick-Event-Type') || 'unknown';
+    const messageId = req.get('Kick-Event-Message-Id');
+    const sender = payload.sender || {};
+    const broadcaster = payload.broadcaster || {};
+    const inserted = await pool.query(`INSERT INTO kick_webhook_events
+      (message_id,event_type,broadcaster_user_id,sender_user_id,sender_username,message_content,payload)
+      VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT (message_id) DO NOTHING RETURNING message_id`,
+      [messageId, eventType, broadcaster.user_id ? String(broadcaster.user_id) : null, sender.user_id ? String(sender.user_id) : null, sender.username || null, typeof payload.content === 'string' ? payload.content : null, JSON.stringify(payload)]);
+    if (inserted.rowCount) {
+      if (eventType === 'chat.message.sent') console.log(`Kick chat received: ${String(sender.username || 'unknown').slice(0,40)}: ${String(payload.content || '').slice(0,300)}`);
+      else console.log(`Kick webhook received: ${eventType}`);
+    }
+    return res.status(200).send('ok');
+  } catch (e) {
+    console.error('Kick webhook handler failed:', e.message);
+    return res.status(500).send('Webhook processing failed');
+  }
+});
+
+app.get('/api/kick/webhook-status', async (_req, res) => {
+  if (!pool) return res.status(503).json({ configured: false });
+  try {
+    const count = await pool.query('SELECT COUNT(*)::int AS total FROM kick_webhook_events');
+    const latest = await pool.query('SELECT event_type, sender_username, received_at FROM kick_webhook_events ORDER BY received_at DESC LIMIT 1');
+    res.json({ webhookEndpoint: '/webhooks/kick', storedEvents: count.rows[0].total, latestEvent: latest.rows[0] || null });
+  } catch { res.status(500).json({ error: 'Could not read webhook status' }); }
+});
+
+async function subscribeToKickChat() {
+  if (!KICK_AUTO_SUBSCRIBE || !pool || !KICK_CLIENT_ID || !KICK_CLIENT_SECRET) return;
+  try {
+    const token = await getFreshKickToken();
+    const existingResponse = await fetch('https://api.kick.com/public/v1/events/subscriptions', { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+    const existingData = await existingResponse.json();
+    if (!existingResponse.ok) throw new Error(`Could not list existing subscriptions (${existingResponse.status})`);
+    const existing = Array.isArray(existingData.data) ? existingData.data : [];
+    if (existing.some(item => (item.event || item.name) === 'chat.message.sent' && Number(item.version) === 1)) {
+      console.log('Kick chat webhook subscription already exists');
+      return;
+    }
+    const response = await fetch('https://api.kick.com/public/v1/events/subscriptions', {
+      method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ method: 'webhook', events: [{ name: 'chat.message.sent', version: 1 }] })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(`Kick subscription failed (${response.status}): ${data.message || JSON.stringify(data).slice(0,300)}`);
+    console.log('Kick chat subscription response:', JSON.stringify(data));
+  } catch (e) { console.error('Kick chat auto-subscribe failed:', e.message); }
+}
+
 
 // TEMPORARY TEST ROUTES ONLY. They accept caller-supplied Kick IDs and are not authentication.
 app.post('/api/dev/queue', devOnly, async (req, res) => {
@@ -187,5 +298,6 @@ setInterval(() => {
 async function start() {
   try { await ensureKickTables(); } catch (e) { console.error('Database setup failed:', e.message); }
   server.listen(PORT, () => console.log(`Fishing server listening on ${PORT}; streams=${STREAMS.join(',')}; kickOAuth=${Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET)}`));
+  setTimeout(subscribeToKickChat, 5000).unref();
 }
 start();
