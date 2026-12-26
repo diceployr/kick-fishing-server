@@ -241,7 +241,99 @@ async function handleKickChatCommand(payload) {
       await sendKickChatMessage(`${senderName}, type !join first to create your fishing profile.`);
       return;
     }
+  if (command === '!sell' || command === '!sellall') {
+    const client = await pool.connect();
 
+    try {
+      await client.query('BEGIN');
+
+      const result = await client.query(
+        'SELECT inventory FROM players WHERE kick_user_id=$1 FOR UPDATE',
+        [String(senderId)]
+      );
+
+      if (!result.rows[0]) {
+        await client.query('ROLLBACK');
+        await sendKickChatMessage(`${senderName}, type !join first.`);
+        return;
+      }
+
+      const inventory = result.rows[0].inventory || {};
+      let itemsToSell = [];
+      let totalCoins = 0;
+
+      if (command === '!sellall') {
+        for (const fish of FISH_TABLE) {
+          const amount = Number(inventory[fish.name] || 0);
+          if (amount > 0) {
+            itemsToSell.push({ fish, amount });
+            totalCoins += fish.coins * amount;
+          }
+        }
+      } else {
+        const args = content.trim().split(/\s+/).slice(1);
+        let amount = 1;
+
+        if (args.length && /^\d+$/.test(args[args.length - 1])) {
+          amount = Number(args.pop());
+        }
+
+        const fishName = args.join(' ').toLowerCase();
+        const fish = FISH_TABLE.find(f => f.name.toLowerCase() === fishName);
+
+        if (!fish || !Number.isSafeInteger(amount) || amount < 1) {
+          await client.query('ROLLBACK');
+          await sendKickChatMessage(`${senderName}, use !sell Bass or !sell Bass 5.`);
+          return;
+        }
+
+        const owned = Number(inventory[fish.name] || 0);
+
+        if (owned < amount) {
+          await client.query('ROLLBACK');
+          await sendKickChatMessage(`${senderName}, you only have ${owned} ${fish.name}.`);
+          return;
+        }
+
+        itemsToSell.push({ fish, amount });
+        totalCoins = fish.coins * amount;
+      }
+
+      if (!itemsToSell.length) {
+        await client.query('ROLLBACK');
+        await sendKickChatMessage(`${senderName}, you have no fish to sell.`);
+        return;
+      }
+
+      for (const item of itemsToSell) {
+        inventory[item.fish.name] =
+          Number(inventory[item.fish.name] || 0) - item.amount;
+      }
+
+      await client.query(
+        `UPDATE players
+         SET inventory=$1::jsonb,
+             fishing_coins=fishing_coins+$2,
+             last_seen=NOW()
+         WHERE kick_user_id=$3`,
+        [JSON.stringify(inventory), totalCoins, String(senderId)]
+      );
+
+      await client.query('COMMIT');
+
+      await sendKickChatMessage(
+        `${senderName}, sold ${itemsToSell.map(i => `${i.amount} ${i.fish.name}`).join(', ')} for ${totalCoins} coins!`
+      );
+    } catch (e) {
+      await client.query('ROLLBACK').catch(() => {});
+      console.error('Fish selling failed:', e.message);
+      await sendKickChatMessage(`${senderName}, selling failed. Please try again.`);
+    } finally {
+      client.release();
+    }
+
+    return;
+  }
     if (command === '!wallet') {
       await sendKickChatMessage(`${senderName}, you have ${player.fishing_coins} coins.`);
       return;
