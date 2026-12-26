@@ -1,32 +1,52 @@
+
 require('dotenv').config();
 const express = require('express');
 const http = require('http');
 const cors = require('cors');
+const crypto = require('crypto');
 const { Pool } = require('pg');
 const { Server } = require('socket.io');
 
 const PORT = Number(process.env.PORT || 3000);
 const DATABASE_URL = process.env.DATABASE_URL;
-const STREAMS = (process.env.STREAM_IDS || 'stream-one,stream-two').split(',').map(s => s.trim()).filter(Boolean).slice(0, 2);
+const STREAMS = (process.env.STREAM_IDS || 'diceployr').split(',').map(s => s.trim()).filter(Boolean).slice(0, 2);
 const MAX_ACTIVE = 15;
 const AFK_MS = 3 * 60 * 1000;
 const DEV_ENABLED = process.env.ENABLE_DEV_ENDPOINTS === 'true';
+const KICK_CLIENT_ID = process.env.KICK_CLIENT_ID;
+const KICK_CLIENT_SECRET = process.env.KICK_CLIENT_SECRET;
+const KICK_REDIRECT_URI = process.env.KICK_REDIRECT_URI || 'https://kick-fishing-server-production.up.railway.app/auth/kick/callback';
 const pool = DATABASE_URL ? new Pool({ connectionString: DATABASE_URL, ssl: process.env.PGSSLMODE === 'require' ? { rejectUnauthorized: false } : undefined }) : null;
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: process.env.OVERLAY_ORIGIN || '*', methods: ['GET', 'POST'] } });
 const sessions = new Map(STREAMS.map(id => [id, { active: new Map(), queue: [] }]));
+const oauthStates = new Map();
 
 app.use(cors());
 app.use(express.json({ limit: '32kb' }));
-app.get('/', (_req, res) => res.json({ name: 'Kick Fishing Game Server', status: 'running', streams: STREAMS.length, maxPlayersPerStream: MAX_ACTIVE, note: 'Account persistence foundation; verified Kick identity and live gameplay are not configured yet.' }));
+app.get('/', (_req, res) => res.json({ name: 'Kick Fishing Game Server', status: 'running', streams: STREAMS.length, maxPlayersPerStream: MAX_ACTIVE, kickOAuthConfigured: Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET), note: 'Player persistence and Kick OAuth foundation. Webhook chat commands are not enabled until webhook setup is completed.' }));
 app.get('/health', async (_req, res) => {
   let database = 'not configured';
   if (pool) { try { await pool.query('SELECT 1'); database = 'connected'; } catch { database = 'error'; } }
-  res.json({ ok: true, database, uptimeSeconds: Math.floor(process.uptime()) });
+  res.json({ ok: database === 'connected', database, kickOAuthConfigured: Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET), uptimeSeconds: Math.floor(process.uptime()) });
 });
 app.get('/api/streams', (_req, res) => res.json(STREAMS.map(id => { const s = sessions.get(id); return { streamId: id, active: s.active.size, queued: s.queue.length, capacity: MAX_ACTIVE }; })));
 
+async function ensureKickTables() {
+  if (!pool) return;
+  await pool.query(`CREATE TABLE IF NOT EXISTS kick_connections (
+    id INTEGER PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+    kick_user_id TEXT NOT NULL,
+    kick_username TEXT NOT NULL,
+    access_token TEXT NOT NULL,
+    refresh_token TEXT NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    scopes TEXT NOT NULL DEFAULT '',
+    connected_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`);
+}
 async function touchPlayer(kickId, displayName) {
   if (!pool) throw new Error('Database is not configured');
   await pool.query(`INSERT INTO players (kick_user_id, display_name, last_seen) VALUES ($1,$2,NOW()) ON CONFLICT (kick_user_id) DO UPDATE SET display_name=EXCLUDED.display_name,last_seen=NOW()`, [kickId, displayName || 'Angler']);
@@ -63,6 +83,62 @@ function devOnly(req, res, next) {
   next();
 }
 function validKickId(value) { return typeof value === 'string' && value.trim().length > 0 && value.length <= 100; }
+
+// Kick OAuth 2.1 Authorization Code + PKCE. State and verifier are short-lived and kept server-side.
+app.get('/auth/kick', (_req, res) => {
+  if (!KICK_CLIENT_ID || !KICK_CLIENT_SECRET) return res.status(503).send('Kick OAuth is not configured yet. Add KICK_CLIENT_ID and KICK_CLIENT_SECRET in Railway Variables.');
+  const state = crypto.randomBytes(32).toString('hex');
+  const verifier = crypto.randomBytes(48).toString('base64url');
+  const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+  oauthStates.set(state, { verifier, createdAt: Date.now() });
+  const url = new URL('https://id.kick.com/oauth/authorize');
+  url.search = new URLSearchParams({ client_id: KICK_CLIENT_ID, response_type: 'code', redirect_uri: KICK_REDIRECT_URI, scope: 'user:read channel:read chat:write events:subscribe', state, code_challenge: challenge, code_challenge_method: 'S256' }).toString();
+  res.redirect(url.toString());
+});
+app.get('/auth/kick/callback', async (req, res) => {
+  const { code, state, error } = req.query;
+  if (error) return res.status(400).send(`Kick authorization was not completed: ${String(error)}`);
+  const saved = oauthStates.get(String(state || ''));
+  oauthStates.delete(String(state || ''));
+  if (!saved || Date.now() - saved.createdAt > 10 * 60 * 1000) return res.status(400).send('Login expired or state did not match. Please start again at /auth/kick.');
+  if (!code || !KICK_CLIENT_ID || !KICK_CLIENT_SECRET || !pool) return res.status(503).send('Missing authorization code, Kick credentials, or database connection.');
+  try {
+    const tokenResponse = await fetch('https://id.kick.com/oauth/token', {
+      method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', client_id: KICK_CLIENT_ID, client_secret: KICK_CLIENT_SECRET, redirect_uri: KICK_REDIRECT_URI, code: String(code), code_verifier: saved.verifier })
+    });
+    const tokenData = await tokenResponse.json();
+    if (!tokenResponse.ok || !tokenData.access_token || !tokenData.refresh_token) throw new Error(`Kick token exchange failed (${tokenResponse.status}): ${tokenData.error_description || tokenData.error || 'unknown response'}`);
+
+    // Use the authenticated user's profile endpoint to identify the channel owner.
+    const meResponse = await fetch('https://api.kick.com/public/v1/users', { headers: { Authorization: `Bearer ${tokenData.access_token}`, Accept: 'application/json' } });
+    const meData = await meResponse.json();
+    if (!meResponse.ok) throw new Error(`Could not read the authorized Kick profile (${meResponse.status}).`);
+    const profile = Array.isArray(meData.data) ? meData.data[0] : meData.data;
+    const kickUserId = profile?.user_id ?? profile?.id;
+    const username = profile?.name ?? profile?.username ?? profile?.slug;
+    if (!kickUserId || !username) throw new Error('Kick authorized the app, but the profile response did not include a user ID and username. No tokens were saved.');
+
+    // Store the broadcaster's tokens server-side in the private database; never return them to the browser.
+    await pool.query(`INSERT INTO kick_connections (id,kick_user_id,kick_username,access_token,refresh_token,expires_at,scopes,connected_at,updated_at)
+      VALUES (1,$1,$2,$3,$4,NOW() + ($5::text || ' seconds')::interval,$6,NOW(),NOW())
+      ON CONFLICT (id) DO UPDATE SET kick_user_id=EXCLUDED.kick_user_id,kick_username=EXCLUDED.kick_username,access_token=EXCLUDED.access_token,refresh_token=EXCLUDED.refresh_token,expires_at=EXCLUDED.expires_at,scopes=EXCLUDED.scopes,updated_at=NOW()`,
+      [String(kickUserId), String(username), tokenData.access_token, tokenData.refresh_token, String(Number(tokenData.expires_in || 3600)), String(tokenData.scope || '')]);
+    res.status(200).send(`Kick connected successfully as ${String(username).replace(/[<>]/g, '')}. You can close this page and return to Railway. Chat webhook subscriptions are the next setup step.`);
+  } catch (e) {
+    console.error('Kick OAuth callback failed:', e.message);
+    res.status(502).send(`Kick connection failed: ${e.message}. Check Railway logs; do not share your client secret.`);
+  }
+});
+app.get('/api/kick/status', async (_req, res) => {
+  if (!pool) return res.status(503).json({ connected: false, error: 'Database is not configured' });
+  try {
+    const r = await pool.query('SELECT kick_user_id,kick_username,expires_at,scopes,connected_at FROM kick_connections WHERE id=1');
+    if (!r.rows[0]) return res.json({ connected: false });
+    const c = r.rows[0];
+    res.json({ connected: true, username: c.kick_username, userId: c.kick_user_id, expiresAt: c.expires_at, scopes: c.scopes, connectedAt: c.connected_at });
+  } catch (e) { res.status(500).json({ connected: false, error: 'Could not read Kick connection status' }); }
+});
 
 // TEMPORARY TEST ROUTES ONLY. They accept caller-supplied Kick IDs and are not authentication.
 app.post('/api/dev/queue', devOnly, async (req, res) => {
@@ -108,4 +184,8 @@ setInterval(() => {
   }
 }, 5000).unref();
 
-server.listen(PORT, () => console.log(`Fishing server listening on ${PORT}; streams=${STREAMS.join(',')}`));
+async function start() {
+  try { await ensureKickTables(); } catch (e) { console.error('Database setup failed:', e.message); }
+  server.listen(PORT, () => console.log(`Fishing server listening on ${PORT}; streams=${STREAMS.join(',')}; kickOAuth=${Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET)}`));
+}
+start();
