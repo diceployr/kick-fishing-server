@@ -1,4 +1,3 @@
-
 require('dotenv').config();
 const express = require('express');
 const http = require('http');
@@ -28,7 +27,7 @@ app.use(cors());
 // Preserve the exact request bytes for Kick's RSA webhook signature verification.
 app.use('/webhooks/kick', express.raw({ type: 'application/json', limit: '1mb' }));
 app.use(express.json({ limit: '32kb' }));
-app.get('/', (_req, res) => res.json({ name: 'Kick Fishing Game Server', status: 'running', streams: STREAMS.length, maxPlayersPerStream: MAX_ACTIVE, kickOAuthConfigured: Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET), note: 'Player persistence, Kick OAuth, signed webhook receiver, and chat-event storage are enabled. Chat commands are the next game feature.' }));
+app.get('/', (_req, res) => res.json({ name: 'Kick Fishing Game Server', status: 'running', streams: STREAMS.length, maxPlayersPerStream: MAX_ACTIVE, kickOAuthConfigured: Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET), note: 'Player persistence, Kick OAuth, signed webhook receiver, chat commands !join and !profile, and Kick chat replies are enabled.' }));
 app.get('/health', async (_req, res) => {
   let database = 'not configured';
   if (pool) { try { await pool.query('SELECT 1'); database = 'connected'; } catch { database = 'error'; } }
@@ -178,6 +177,52 @@ function verifyKickWebhook(req, rawBody) {
   catch { return false; }
 }
 
+async function sendKickChatMessage(content) {
+  const connectionResult = await pool.query('SELECT kick_user_id FROM kick_connections WHERE id=1');
+  const connection = connectionResult.rows[0];
+  if (!connection) throw new Error('Kick channel is not connected');
+  const token = await getFreshKickToken();
+  const response = await fetch('https://api.kick.com/public/v1/chat', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify({ broadcaster_user_id: Number(connection.kick_user_id), content: String(content).slice(0, 450), type: 'user' })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || data.data?.is_sent === false) {
+    throw new Error(`Kick chat send failed (${response.status}): ${data.message || JSON.stringify(data).slice(0, 250)}`);
+  }
+  console.log('Kick chat reply sent:', String(content).slice(0, 120));
+}
+
+async function handleKickChatCommand(payload) {
+  const sender = payload.sender || {};
+  const broadcaster = payload.broadcaster || {};
+  const content = typeof payload.content === 'string' ? payload.content.trim() : '';
+  const senderId = sender.user_id ?? sender.id;
+  const senderName = String(sender.username || sender.name || 'Angler').slice(0, 40);
+  if (!senderId || !content.startsWith('!')) return;
+
+  // Owner commands are allowed; replies do not begin with !, so they cannot loop.
+
+  const streamId = STREAMS[0];
+  const [command] = content.toLowerCase().split(/\s+/, 1);
+  if (command === '!join') {
+    await touchPlayer(String(senderId), senderName);
+    const result = joinQueue(streamId, { kickUserId: String(senderId), displayName: senderName, lastActivity: Date.now() });
+    if (result.status === 'active') await sendKickChatMessage(`${senderName}, you joined the lake! Active players: ${sessions.get(streamId).active.size}/${MAX_ACTIVE}.`);
+    else await sendKickChatMessage(`${senderName}, the lake is full. You're number ${result.position} in the queue.`);
+    return;
+  }
+  if (command === '!profile') {
+    const player = await getPlayer(String(senderId));
+    if (!player) {
+      await sendKickChatMessage(`${senderName}, you don't have a fishing profile yet. Type !join to get started.`);
+      return;
+    }
+    await sendKickChatMessage(`${senderName} | Level ${player.level} | XP ${player.xp} | Coins ${player.fishing_coins}.`);
+  }
+}
+
 async function getFreshKickToken() {
   const found = await pool.query('SELECT * FROM kick_connections WHERE id=1');
   const connection = found.rows[0];
@@ -210,8 +255,10 @@ app.post('/webhooks/kick', async (req, res) => {
       VALUES ($1,$2,$3,$4,$5,$6,$7::jsonb) ON CONFLICT (message_id) DO NOTHING RETURNING message_id`,
       [messageId, eventType, broadcaster.user_id ? String(broadcaster.user_id) : null, sender.user_id ? String(sender.user_id) : null, sender.username || null, typeof payload.content === 'string' ? payload.content : null, JSON.stringify(payload)]);
     if (inserted.rowCount) {
-      if (eventType === 'chat.message.sent') console.log(`Kick chat received: ${String(sender.username || 'unknown').slice(0,40)}: ${String(payload.content || '').slice(0,300)}`);
-      else console.log(`Kick webhook received: ${eventType}`);
+      if (eventType === 'chat.message.sent') {
+        console.log(`Kick chat received: ${String(sender.username || 'unknown').slice(0,40)}: ${String(payload.content || '').slice(0,300)}`);
+        await handleKickChatCommand(payload);
+      } else console.log(`Kick webhook received: ${eventType}`);
     }
     return res.status(200).send('ok');
   } catch (e) {
