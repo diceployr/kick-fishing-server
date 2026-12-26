@@ -1,25 +1,34 @@
-# Kick Fishing Game — backend starter
+[README.md](https://github.com/user-attachments/files/36873813/README.md)
+# Kick Fishing Game Server — starter backend
 
-This is a starter backend for the planned two-streamer shared fishing game. It includes an Express/Socket.IO server, PostgreSQL player table, two separate stream sessions, 15 active slots per stream, per-stream waiting queues, and a 3-minute gameplay inactivity timeout.
+Node.js/Express + Socket.IO + PostgreSQL foundation for two participating Kick streamers.
 
-## Important status
+## Current scope
+- One shared PostgreSQL player profile per Kick user ID.
+- Profile fields for coins, XP, level, inventory, fish collection, rods, boats, bait, lures and equipped gear.
+- Two separate stream sessions (`stream-one` and `stream-two`).
+- 15 active players per stream and a separate in-memory waiting queue per stream.
+- Three-minute gameplay inactivity removal and automatic queue promotion.
+- Socket.IO lake updates for browser overlays.
+- Database schema is automatically initialized/upgraded at server startup.
 
-This is infrastructure scaffolding, **not the finished game**. It does not yet connect to Kick chat, authenticate Kick users, implement fishing/catch/economy commands, or render the 3D OBS overlay. The `/api/dev/*` routes are temporary test endpoints and must remain disabled outside private testing.
+## Railway deployment
+- Set the service Root Directory to `/kick-fishing-server`.
+- Builder: Railpack.
+- Start command can remain blank; `npm start` is detected from package.json.
+- Add `DATABASE_URL` as a Railway reference to `${{Postgres.DATABASE_URL}}`.
+- The service listens on `process.env.PORT`.
 
-## Run locally
+## Important before going live
+This is a backend foundation, not a finished game. Kick OAuth/chat integration, verified Kick user identity, actual fishing command/gameplay logic, persistent active sessions/queues, anti-abuse protections and the 3D overlay still need implementation and testing. Do not enable development endpoints on a public production deployment. The `/api/dev/*` routes are disabled unless `ENABLE_DEV_ENDPOINTS=true`.
 
-1. Install Node.js 20 or newer.
-2. Run `npm install`.
-3. Create a `.env` file using `.env.example` and set `DATABASE_URL`.
-4. Run the SQL in `schema.sql` against your PostgreSQL database.
-5. Run `npm start`.
+## Local development
+Node.js 20+ required.
 
-## Deploy on Railway
+```bash
+npm install
+cp .env.example .env
+npm start
+```
 
-1. Push these files to a GitHub repository.
-2. In Railway, open the `kick-fishing-server` service and connect the GitHub repository.
-3. Add a reference variable `DATABASE_URL` pointing to the Postgres service's `DATABASE_URL`.
-4. Deploy. Railway should detect `npm start` from `package.json`.
-5. Check `/health` on the generated public domain.
-
-Do not publish database credentials or enable development endpoints on a public deployment.
+The server automatically runs `schema.sql` when `DATABASE_URL` is configured.
