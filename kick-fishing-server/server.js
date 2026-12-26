@@ -235,7 +235,7 @@ async function handleKickChatCommand(payload) {
   }
 if (command === '!fishshop') {
   await sendKickChatMessage(
-    'Fishing Shop: Rods, Boats, and Bait! More items coming soon.'
+    'Fishing Rod Shop: Basic Rod - 5000 points | Fiberglass Rod - 7500 points | Carbon Rod - 10000 points. More rods coming soon.'
   );
   return;
 }
