@@ -791,9 +791,7 @@ if (command === '!myboats') {
     if (fish && amount > 0) {
       itemsToSell.push({ fish, amount });
       totalCoins += fish.coins * amount;
-    }
-  }
-}
+          } else {
       } else {
         const args = content.trim().split(/\s+/).slice(1);
         let amount = 1;
