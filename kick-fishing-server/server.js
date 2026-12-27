@@ -873,10 +873,20 @@ const equippedRod = ROD_TABLE.find(
 );
 
 const rodBonus = equippedRod ? equippedRod.bonus : 0;
+const boatResult = await pool.query(
+  'SELECT equipped_boat FROM players WHERE kick_user_id=$1',
+  [String(senderId)]
+);
 
+const equippedBoat = BOAT_TABLE.find(
+  boat => boat.name === boatResult.rows[0]?.equipped_boat
+);
+
+const boatBonus = equippedBoat ? equippedBoat.bonus : 0;
+const totalGearBonus = rodBonus + boatBonus;
 const adjustedFish = FISH_TABLE.map((fish, index) => ({
   ...fish,
-  adjustedWeight: fish.weight * (1 + rodBonus * index * 0.015)
+  adjustedWeight: fish.weight * (1 + totalGearBonus * index * 0.015)
 }));
 
 const totalWeight = adjustedFish.reduce(
