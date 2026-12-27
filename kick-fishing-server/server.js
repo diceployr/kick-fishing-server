@@ -336,10 +336,6 @@ if (command === '!boats') {
   const pointBoats = BOAT_TABLE.filter(boat => boat.currency === 'channel_points');
 
   await sendKickChatMessage(
-    `Fishing Coin Boats: ${coinBoats.slice(0, 5).map(b => `${b.name} (${b.price.toLocaleString()})`).join(', ')}`
-  );
-
-  await sendKickChatMessage(
     `More Fishing Coin Boats: ${coinBoats.slice(5).map(b => `${b.name} (${b.price.toLocaleString()})`).join(', ')}`
   );
 
