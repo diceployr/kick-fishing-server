@@ -1015,7 +1015,7 @@ const equippedBoat = BOAT_TABLE.find(
 
 const boatBonus = equippedBoat ? equippedBoat.bonus : 0;
 const totalGearBonus = rodBonus + boatBonus;
-const adjustedFish = FISH_TABLE.map((fish, index) => ({
+const adjustedFish = (LOCATION_FISH_TABLE[currentLocation] || FISH_TABLE).map((fish, index) => ({
   ...fish,
   adjustedWeight: fish.weight * (1 + totalGearBonus * index * 0.015)
 }));
