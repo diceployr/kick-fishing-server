@@ -310,6 +310,30 @@ async function handleKickChatCommand(payload) {
   );
   return;
 }
+  if (command === '!leavequeue') {
+  const session = sessions.get(streamId);
+  const playerId = String(senderId);
+
+  const oldLength = session.queue.length;
+
+  session.queue = session.queue.filter(
+    p => p.kickUserId !== playerId
+  );
+
+  if (session.queue.length === oldLength) {
+    await sendKickChatMessage(
+      `${senderName}, you're not currently in the waiting queue.`
+    );
+    return;
+  }
+
+  broadcast(streamId);
+
+  await sendKickChatMessage(
+    `${senderName}, you've left the waiting queue.`
+  );
+  return;
+}
   if (command === '!fishshop') {
   await sendKickChatMessage(
     'Fishing Rod Shop: 20 rods available. Use !rods to view them.'
