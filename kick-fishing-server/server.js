@@ -309,6 +309,24 @@ if (command === '!rods') {
 // BOAT SHOP
 if (command === '!boatshop') {
   await sendKickChatMessage(
+    'Fishing Coin Boats: Wooden Raft 5,000 | Fishing Canoe 12,000 | Small Jon Boat 25,000 | Aluminum Boat 45,000 | Bass Boat 80,000'
+  );
+
+  await sendKickChatMessage(
+    'More Fishing Coin Boats: Fishing Skiff 140,000 | Deepwater Cruiser 230,000 | Tournament Vessel 360,000 | Luxury Fishing Yacht 550,000 | Legendary Fishing Yacht 800,000'
+  );
+
+  await sendKickChatMessage(
+    'Channel Points Boats: Golden Speedboat 5,000 | Phantom Cruiser 10,000 | Dragon Vessel 15,000 | Leviathan Yacht 20,000 | Godly Battleship 25,000'
+  );
+
+  await sendKickChatMessage(
+    'Type !boats to see the boats. Use !buyboat <boat name> for Fishing Coin boats.'
+  );
+
+  return;
+}
+  await sendKickChatMessage(
     'Boat Shop: 10 boats can be purchased with Fishing Coins, and 5 special boats use Kick Channel Points. Type !boats to see all boats. Type !buyboat <boat name> to purchase a Fishing Coin boat.'
   );
   return;
