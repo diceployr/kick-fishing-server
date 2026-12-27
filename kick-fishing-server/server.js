@@ -285,6 +285,31 @@ async function handleKickChatCommand(payload) {
     }
     return;
   }
+  if (command === '!queue') {
+  const session = sessions.get(streamId);
+  const playerId = String(senderId);
+
+  if (session.active.has(playerId)) {
+    await sendKickChatMessage(`${senderName}, you're already in the lake!`);
+    return;
+  }
+
+  const position = session.queue.findIndex(
+    p => p.kickUserId === playerId
+  );
+
+  if (position !== -1) {
+    await sendKickChatMessage(
+      `${senderName}, you're number ${position + 1} in the queue.`
+    );
+    return;
+  }
+
+  await sendKickChatMessage(
+    `${senderName}, type !join to enter the lake or join the waiting queue.`
+  );
+  return;
+}
   if (command === '!fishshop') {
   await sendKickChatMessage(
     'Fishing Rod Shop: 20 rods available. Use !rods to view them.'
