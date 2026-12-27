@@ -326,7 +326,6 @@ if (command === '!boatshop') {
 
   return;
 }
-}
 if (command === '!boats') {
   const coinBoats = BOAT_TABLE.filter(boat => boat.currency === 'coins');
   const pointBoats = BOAT_TABLE.filter(boat => boat.currency === 'channel_points');
