@@ -563,6 +563,44 @@ if (command === '!buyboat') {
 
   return;
 }
+  // EQUIP BOAT
+if (command === '!equipboat') {
+  const boatName = content.trim().split(/\s+/).slice(1).join(' ').toLowerCase();
+
+  const boat = BOAT_TABLE.find(
+    b => b.name.toLowerCase() === boatName
+  );
+
+  if (!boat) {
+    await sendKickChatMessage(`${senderName}, use !equipboat followed by a boat name.`);
+    return;
+  }
+
+  const result = await pool.query(
+    'SELECT owned_boats FROM players WHERE kick_user_id=$1',
+    [String(senderId)]
+  );
+
+  if (!result.rows[0]) {
+    await sendKickChatMessage(`${senderName}, type !join first.`);
+    return;
+  }
+
+  const ownedBoats = result.rows[0].owned_boats || [];
+
+  if (!ownedBoats.includes(boat.name)) {
+    await sendKickChatMessage(`${senderName}, you don't own the ${boat.name}.`);
+    return;
+  }
+
+  await pool.query(
+    'UPDATE players SET equipped_boat=$1, last_seen=NOW() WHERE kick_user_id=$2',
+    [boat.name, String(senderId)]
+  );
+
+  await sendKickChatMessage(`${senderName}, you equipped the ${boat.name}!`);
+  return;
+}
   // MY BOATS
 if (command === '!myboats') {
   const result = await pool.query(
