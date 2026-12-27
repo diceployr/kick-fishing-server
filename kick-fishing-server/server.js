@@ -860,7 +860,12 @@ if (command === '!myboats') {
 
     return;
   }
-
+if (command === '!location') {
+  await sendKickChatMessage(
+    `Everyone is currently fishing at ${currentLocation}!`
+  );
+  return;
+}
   // FISH, INVENTORY, WALLET AND COLLECTION
   if (['!fish', '!inventory', '!wallet', '!collection'].includes(command)) {
     const player = await getPlayer(String(senderId));
