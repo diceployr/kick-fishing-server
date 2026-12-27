@@ -780,15 +780,20 @@ if (command === '!myboats') {
       let itemsToSell = [];
       let totalCoins = 0;
 
-      if (command === '!sellall') {
-        for (const fish of FISH_TABLE) {
-          const amount = Number(inventory[fish.name] || 0);
+     if (command === '!sellall') {
+  for (const [fishName, ownedAmount] of Object.entries(inventory)) {
+    const amount = Number(ownedAmount || 0);
 
-          if (amount > 0) {
-            itemsToSell.push({ fish, amount });
-            totalCoins += fish.coins * amount;
-          }
-        }
+    const fish = (LOCATION_FISH_TABLE[currentLocation] || [])
+      .find(f => f.name === fishName)
+      || FISH_TABLE.find(f => f.name === fishName);
+
+    if (fish && amount > 0) {
+      itemsToSell.push({ fish, amount });
+      totalCoins += fish.coins * amount;
+    }
+  }
+}
       } else {
         const args = content.trim().split(/\s+/).slice(1);
         let amount = 1;
