@@ -90,6 +90,7 @@ const LOCATIONS = [
 
 let currentLocation = 'Freshwater Lake';
 let nextLocationChange = Date.now() + 30 * 60 * 1000;
+let locationWarningSent = false;
 const LOCATION_FISH_TABLE = {
   'Freshwater Lake': [
     { name: 'Bass', coins: 40, xp: 10, weight: 30 },
