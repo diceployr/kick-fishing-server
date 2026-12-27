@@ -798,7 +798,8 @@ if (command === '!myboats') {
         }
 
         const fishName = args.join(' ').toLowerCase();
-        const fish = FISH_TABLE.find(f => f.name.toLowerCase() === fishName);
+        const fish = (LOCATION_FISH_TABLE[currentLocation] || []).find(f => f.name.toLowerCase() === fishName)
+  || FISH_TABLE.find(f => f.name.toLowerCase() === fishName);
 
         if (!fish || !Number.isSafeInteger(amount) || amount < 1) {
           await client.query('ROLLBACK');
