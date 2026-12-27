@@ -306,7 +306,13 @@ if (command === '!rods') {
   }
   return;
 }
-
+// BOAT SHOP
+if (command === '!boatshop') {
+  await sendKickChatMessage(
+    'Boat Shop: 10 boats can be purchased with Fishing Coins, and 5 special boats use Kick Channel Points. Type !boats to see all boats. Type !buyboat <boat name> to purchase a Fishing Coin boat.'
+  );
+  return;
+}
 if (command === '!boats') {
   const coinBoats = BOAT_TABLE.filter(boat => boat.currency === 'coins');
   const pointBoats = BOAT_TABLE.filter(boat => boat.currency === 'channel_points');
