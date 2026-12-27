@@ -781,7 +781,7 @@ if (command === '!myboats') {
       let itemsToSell = [];
       let totalCoins = 0;
 
-     if (command === '!sellall') {
+   if (command === '!sellall') {
   for (const [fishName, ownedAmount] of Object.entries(inventory)) {
     const amount = Number(ownedAmount || 0);
 
@@ -792,36 +792,38 @@ if (command === '!myboats') {
     if (fish && amount > 0) {
       itemsToSell.push({ fish, amount });
       totalCoins += fish.coins * amount;
-          } else {
-      } else {
-        const args = content.trim().split(/\s+/).slice(1);
-        let amount = 1;
+    }
+  }
+} else {
+  const args = content.trim().split(/\s+/).slice(1);
+  let amount = 1;
 
-        if (args.length && /^\d+$/.test(args[args.length - 1])) {
-          amount = Number(args.pop());
-        }
+  if (args.length && /^\d+$/.test(args[args.length - 1])) {
+    amount = Number(args.pop());
+  }
 
-        const fishName = args.join(' ').toLowerCase();
-        const fish = (LOCATION_FISH_TABLE[currentLocation] || []).find(f => f.name.toLowerCase() === fishName)
-  || FISH_TABLE.find(f => f.name.toLowerCase() === fishName);
+  const fishName = args.join(' ').toLowerCase();
+  const fish = (LOCATION_FISH_TABLE[currentLocation] || [])
+    .find(f => f.name.toLowerCase() === fishName)
+    || FISH_TABLE.find(f => f.name.toLowerCase() === fishName);
 
-        if (!fish || !Number.isSafeInteger(amount) || amount < 1) {
-          await client.query('ROLLBACK');
-          await sendKickChatMessage(`${senderName}, use !sell Bass or !sell Bass 5.`);
-          return;
-        }
+  if (!fish || !Number.isSafeInteger(amount) || amount < 1) {
+    await client.query('ROLLBACK');
+    await sendKickChatMessage(`${senderName}, use !sell Bass or !sell Bass 5.`);
+    return;
+  }
 
-        const owned = Number(inventory[fish.name] || 0);
+  const owned = Number(inventory[fish.name] || 0);
 
-        if (owned < amount) {
-          await client.query('ROLLBACK');
-          await sendKickChatMessage(`${senderName}, you only have ${owned} ${fish.name}.`);
-          return;
-        }
+  if (owned < amount) {
+    await client.query('ROLLBACK');
+    await sendKickChatMessage(`${senderName}, you only have ${owned} ${fish.name}.`);
+    return;
+  }
 
-        itemsToSell.push({ fish, amount });
-        totalCoins = fish.coins * amount;
-      }
+  itemsToSell.push({ fish, amount });
+  totalCoins = fish.coins * amount;
+}
 
       if (!itemsToSell.length) {
         await client.query('ROLLBACK');
