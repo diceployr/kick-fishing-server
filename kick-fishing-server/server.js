@@ -75,6 +75,8 @@ const FISH_TABLE = [
   { name: 'Walleye', coins: 45, xp: 20, weight: 5 },
   { name: 'Pike', coins: 60, xp: 25, weight: 2 },
   { name: 'Golden Koi', coins: 100, xp: 35, weight: 1 }
+  let currentLocation = 'Freshwater Lake';
+let nextLocationChange = Date.now() + 30 * 60 * 1000;
   const LOCATIONS = [
   'Freshwater Lake',
   'Forest River',
