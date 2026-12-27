@@ -285,12 +285,6 @@ async function handleKickChatCommand(payload) {
     }
     return;
   }
-if (command === '!fishshop') {
-  await sendKickChatMessage(
-    'Fishing Rod Shop: 20 rods available. Use !rods to view them.'
-  );
-  return;
-}
   if (command === '!fishshop') {
   await sendKickChatMessage(
     'Fishing Rod Shop: 20 rods available. Use !rods to view them.'
