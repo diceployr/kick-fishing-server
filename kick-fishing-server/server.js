@@ -1192,7 +1192,41 @@ setInterval(() => {
     if (changed) promote(streamId);
   }
 }, 5000).unref();
+setInterval(async () => {
+  const now = Date.now();
+  const remaining = nextLocationChange - now;
 
+  // Send a warning 60 seconds before the move
+  if (remaining <= 60 * 1000 && remaining > 0 && !locationWarningSent) {
+    locationWarningSent = true;
+
+    try {
+      await sendKickChatMessage(
+        `Heads up! Everyone will move from ${currentLocation} in 60 seconds!`
+      );
+    } catch (e) {
+      console.error('Location warning failed:', e.message);
+    }
+  }
+
+  // Move everyone to a random new location
+  if (remaining <= 0) {
+    const previousLocation = currentLocation;
+    const choices = LOCATIONS.filter(location => location !== previousLocation);
+
+    currentLocation = choices[Math.floor(Math.random() * choices.length)];
+    nextLocationChange = now + 30 * 60 * 1000;
+    locationWarningSent = false;
+
+    try {
+      await sendKickChatMessage(
+        `The lake has moved! Everyone is now fishing at ${currentLocation}!`
+      );
+    } catch (e) {
+      console.error('Location change announcement failed:', e.message);
+    }
+  }
+}, 5000).unref();
 async function start() {
   try { await ensureKickTables(); } catch (e) { console.error('Database setup failed:', e.message); }
   server.listen(PORT, () => console.log(`Fishing server listening on ${PORT}; streams=${STREAMS.join(',')}; kickOAuth=${Boolean(KICK_CLIENT_ID && KICK_CLIENT_SECRET)}`));
