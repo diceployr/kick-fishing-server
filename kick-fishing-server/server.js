@@ -75,9 +75,9 @@ const FISH_TABLE = [
   { name: 'Walleye', coins: 45, xp: 20, weight: 5 },
   { name: 'Pike', coins: 60, xp: 25, weight: 2 },
   { name: 'Golden Koi', coins: 100, xp: 35, weight: 1 }
-  let currentLocation = 'Freshwater Lake';
-let nextLocationChange = Date.now() + 30 * 60 * 1000;
-  const LOCATIONS = [
+];
+
+const LOCATIONS = [
   'Freshwater Lake',
   'Forest River',
   'Tropical Ocean',
@@ -87,8 +87,9 @@ let nextLocationChange = Date.now() + 30 * 60 * 1000;
   'Fantasy Waters',
   'Mountain Reservoir'
 ];
-];
 
+let currentLocation = 'Freshwater Lake';
+let nextLocationChange = Date.now() + 30 * 60 * 1000;
 app.use(cors());
 // Preserve the exact request bytes for Kick's RSA webhook signature verification.
 app.use('/webhooks/kick', express.raw({ type: 'application/json', limit: '1mb' }));
