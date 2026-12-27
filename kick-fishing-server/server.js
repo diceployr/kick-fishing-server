@@ -1047,26 +1047,27 @@ for (const fish of adjustedFish) {
   }
 }
 
-    const reward = await pool.query(
-      `UPDATE players SET
-        fishing_coins = fishing_coins + $2,
-        xp = xp + $3,
-        level = GREATEST(level, FLOOR(SQRT((xp + $3)::numeric / 100))::int + 1),
-        inventory = jsonb_set(inventory, ARRAY[$1], to_jsonb(COALESCE((inventory->>$1)::int, 0) + 1), true),
-        collection = jsonb_set(collection, ARRAY[$1], to_jsonb(COALESCE((collection->>$1)::int, 0) + 1), true),
-        last_seen = NOW()
-       WHERE kick_user_id = $4
-       RETURNING fishing_coins, xp, level`,
-      [caught.name, caught.coins, caught.xp, String(senderId)]
-    );
-
-    const updated = reward.rows[0];
-
     await sendKickChatMessage(`${senderName} caught a ${caught.name}! +${caught.coins} coins, +${caught.xp} XP. Total coins: ${updated.fishing_coins}.`);
     return;
   }
 }
+const reward = await pool.query(
+  `UPDATE players SET
+    xp = xp + $2,
+    level = GREATEST(level, FLOOR(SQRT((xp + $2)::numeric / 100))::int + 1),
+    inventory = jsonb_set(inventory, ARRAY[$1], to_jsonb(COALESCE((inventory->>$1)::int, 0) + 1), true),
+    collection = jsonb_set(collection, ARRAY[$1], to_jsonb(COALESCE((collection->>$1)::int, 0) + 1), true),
+    last_seen = NOW()
+   WHERE kick_user_id = $3
+   RETURNING fishing_coins, xp, level`,
+  [caught.name, caught.xp, String(senderId)]
+);
 
+const updated = reward.rows[0];
+
+await sendKickChatMessage(
+  `${senderName} caught a ${caught.name}! +${caught.xp} XP. Total coins: ${updated.fishing_coins}. Sell your fish to earn Fishing Coins!`
+);
 async function getFreshKickToken() {
   const found = await pool.query('SELECT * FROM kick_connections WHERE id=1');
   const connection = found.rows[0];
