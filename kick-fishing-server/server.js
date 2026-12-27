@@ -90,6 +90,56 @@ const LOCATIONS = [
 
 let currentLocation = 'Freshwater Lake';
 let nextLocationChange = Date.now() + 30 * 60 * 1000;
+const LOCATION_FISH_TABLE = {
+  'Freshwater Lake': [
+    { name: 'Bass', coins: 40, xp: 10, weight: 30 },
+    { name: 'Perch', coins: 20, xp: 7, weight: 25 },
+    { name: 'Catfish', coins: 65, xp: 13, weight: 15 },
+    { name: 'Lake Trout', coins: 150, xp: 20, weight: 5 }
+  ],
+  'Forest River': [
+    { name: 'Salmon', coins: 100, xp: 16, weight: 25 },
+    { name: 'Pike', coins: 85, xp: 15, weight: 20 },
+    { name: 'River Trout', coins: 75, xp: 13, weight: 20 },
+    { name: 'Golden Salmon', coins: 600, xp: 35, weight: 2 }
+  ],
+  'Tropical Ocean': [
+    { name: 'Tuna', coins: 175, xp: 20, weight: 25 },
+    { name: 'Mahi-Mahi', coins: 225, xp: 22, weight: 20 },
+    { name: 'Marlin', coins: 500, xp: 30, weight: 8 },
+    { name: 'Bluefin Tuna', coins: 1000, xp: 40, weight: 2 }
+  ],
+  'Deepwater': [
+    { name: 'Swordfish', coins: 450, xp: 30, weight: 15 },
+    { name: 'Shark', coins: 650, xp: 35, weight: 10 },
+    { name: 'Deepwater Eel', coins: 350, xp: 25, weight: 20 },
+    { name: 'Abyssal Fish', coins: 2000, xp: 50, weight: 1 }
+  ],
+  'Frozen Lake': [
+    { name: 'Arctic Char', coins: 125, xp: 17, weight: 25 },
+    { name: 'Ice Pike', coins: 200, xp: 22, weight: 15 },
+    { name: 'Snow Trout', coins: 175, xp: 20, weight: 20 },
+    { name: 'Frozen Goldfish', coins: 750, xp: 40, weight: 2 }
+  ],
+  'Mystery Swamp': [
+    { name: 'Gar', coins: 150, xp: 18, weight: 25 },
+    { name: 'Bowfin', coins: 175, xp: 20, weight: 20 },
+    { name: 'Swamp Catfish', coins: 225, xp: 23, weight: 15 },
+    { name: 'Phantom Gar', coins: 1000, xp: 45, weight: 2 }
+  ],
+  'Fantasy Waters': [
+    { name: 'Crystal Fish', coins: 500, xp: 30, weight: 15 },
+    { name: 'Glowfin', coins: 350, xp: 25, weight: 20 },
+    { name: 'Mystic Koi', coins: 750, xp: 40, weight: 8 },
+    { name: 'Celestial Fish', coins: 3000, xp: 60, weight: 1 }
+  ],
+  'Mountain Reservoir': [
+    { name: 'Mountain Trout', coins: 125, xp: 17, weight: 25 },
+    { name: 'Walleye', coins: 175, xp: 20, weight: 20 },
+    { name: 'Golden Perch', coins: 300, xp: 25, weight: 10 },
+    { name: 'King Trout', coins: 1200, xp: 45, weight: 2 }
+  ]
+};
 app.use(cors());
 // Preserve the exact request bytes for Kick's RSA webhook signature verification.
 app.use('/webhooks/kick', express.raw({ type: 'application/json', limit: '1mb' }));
