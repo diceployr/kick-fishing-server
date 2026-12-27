@@ -138,6 +138,12 @@ function snapshot(streamId) {
   const s = sessions.get(streamId);
   return { streamId, active: [...s.active.values()].map(p => ({ kickUserId: p.kickUserId, displayName: p.displayName })), queue: s.queue.map((p, i) => ({ kickUserId: p.kickUserId, displayName: p.displayName, position: i + 1 })), capacity: MAX_ACTIVE };
 }
+function getLocationInfo() {
+  return {
+    location: currentLocation,
+    changesIn: Math.max(0, nextLocationChange - Date.now())
+  };
+}
 function broadcast(streamId) { io.to(`stream:${streamId}`).emit('lake:update', snapshot(streamId)); }
 function promote(streamId) {
   const s = sessions.get(streamId);
